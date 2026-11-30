@@ -816,14 +816,26 @@ end
 # log(alpha_j / alpha_reference) has the same meaning, so the estimate is the
 # difference of the two group coefficients and its variance takes their
 # covariance from the inverse of the observed information.
+#
+# A multinomial of two taxa is a binomial: the same likelihood, and its logit is
+# the log ratio of the first taxon to the reference. MGLM 0.2.3 cannot fit it
+# ("non-conformable arrays": its one-column response matrix is dropped to a
+# vector), so it is fitted as the binomial GLM it is, whose observed and
+# expected information coincide under the canonical link.
 const _FIT_MGLM_R = raw"""
 da_g <- factor(da_group, levels = da_levels)
 da_X <- model.matrix(~ da_g)
 da_warns <- character(0)
+da_binomial <- da_dist == "MN" && ncol(da_counts) == 2
 da_ow <- options(warn = 0)
 da_fit <- tryCatch(
   withCallingHandlers(
-    MGLM::MGLMreg.fit(Y = da_counts, X = da_X, dist = da_dist, maxiters = da_maxiters),
+    if (da_binomial) {
+      stats::glm(da_counts ~ da_g, family = stats::binomial(),
+                 control = stats::glm.control(maxit = da_maxiters))
+    } else {
+      MGLM::MGLMreg.fit(Y = da_counts, X = da_X, dist = da_dist, maxiters = da_maxiters)
+    },
     warning = function(w) {
       da_warns <<- c(da_warns, conditionMessage(w))
       invokeRestart("muffleWarning")
@@ -850,7 +862,21 @@ if (da_dist == "DM" && !inherits(da_fit, "error")) {
   da_out$theta <- 1 / (1 + da_out$alpha0)
 }
 if (inherits(da_fit, "error")) {
-  da_out$reason <- paste("MGLMreg.fit stopped with an error:", conditionMessage(da_fit))
+  da_out$reason <- paste(if (da_binomial) "the binomial fit" else "MGLMreg.fit",
+                         "stopped with an error:", conditionMessage(da_fit))
+} else if (da_binomial) {
+  if (!da_fit$converged || da_fit$iter >= da_maxiters) {
+    da_out$reason <- paste("the fit did not converge within", da_maxiters, "iterations")
+  } else if (any(da_fatal)) {
+    da_out$reason <- paste("the fit is not a usable maximum:", paste(da_warns[da_fatal], collapse = "; "))
+  } else {
+    da_out$iterations <- da_fit$iter
+    da_out$loglik <- as.numeric(stats::logLik(da_fit))
+    da_out$estimate <- unname(stats::coef(da_fit)[2])
+    da_out$se <- sqrt(unname(stats::vcov(da_fit)[2, 2]))
+    da_out$statistic <- da_out$estimate / da_out$se
+    da_out$pvalue <- 2 * pnorm(-abs(da_out$statistic))
+  }
 } else if (da_fit@iter >= da_maxiters) {
   da_out$reason <- paste("the fit did not converge within", da_maxiters, "iterations")
 } else if (any(da_fatal)) {
@@ -889,6 +915,8 @@ Fit one MGLM regression of the samples x taxa integer matrix `counts` on the
 two-level factor `groups`, with `levels = (reference, contrast)`. `dist` is
 `"MN"` (multinomial logit) or `"DM"` (Dirichlet-multinomial, a log link on
 every taxon's Dirichlet parameter). The last column is the reference taxon.
+A multinomial of two taxa is the binomial logistic regression it equals, fitted
+by `stats::glm`, because MGLM cannot fit a one-column multinomial response.
 
 Returns `reason` (empty when the fit is usable, otherwise why it was refused),
 `warnings` (every distinct warning MGLM raised), `iterations`, `loglik`, and
@@ -923,7 +951,7 @@ function fit_mglm(counts::AbstractMatrix{<:Integer}, groups::AbstractVector{<:Ab
         finally
             RCall.reval("rm(list = intersect(ls(), c('da_counts', 'da_group', 'da_levels', " *
                         "'da_dist', 'da_maxiters', 'da_g', 'da_X', 'da_warns', 'da_ow', " *
-                        "'da_fit', 'da_k', 'da_out', 'da_fatal', 'da_B', 'da_V', 'da_j', " *
+                        "'da_fit', 'da_k', 'da_out', 'da_fatal', 'da_B', 'da_V', 'da_j', 'da_binomial', " *
                         "'da_a', 'da_r', 'da_est', 'da_var'))); invisible(gc())")
         end
     end

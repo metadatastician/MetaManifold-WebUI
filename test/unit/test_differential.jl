@@ -1149,6 +1149,33 @@ end
         end
     end
 
+    @testset "multinomial of two taxa matches its closed form" begin
+        if _mglm_ready()
+            # Two taxa are the smallest composition the method accepts. MGLM
+            # 0.2.3 cannot fit a one-column multinomial response, so this is the
+            # binomial GLM the two-taxon multinomial equals.
+            y = [230 265; 238 239; 240 242; 221 263; 328 162; 347 152; 347 154; 303 148]
+            g = [i <= 4 ? "A" : "B" for i in 1:8]
+            SA = vec(sum(y[1:4, :]; dims=1)); SB = vec(sum(y[5:8, :]; dims=1))
+            for (ref, r, j) in ((nothing, 1, 2), ("t2", 2, 1))   # t1 has the most reads
+                res = differential_abundance(y, ["s$i" for i in 1:8], ["t1", "t2"], g; reference="A",
+                    contrast="B", config=DifferentialConfig(; method="multinomial", mn_reference_taxon=ref))
+                byt = Dict(x["taxon"] => x for x in res["rows"])
+                @test res["status"] == "ok"
+                @test byt["t$r"]["status"] == "reference"
+                row = byt["t$j"]
+                @test row["status"] == "ok"
+                @test isapprox(row["estimate"], log(SB[j] / SB[r]) - log(SA[j] / SA[r]); atol=1e-8)
+                @test isapprox(row["standard_error"], sqrt(1 / SA[j] + 1 / SA[r] + 1 / SB[j] + 1 / SB[r]); rtol=1e-8)
+                # The multinomial log-likelihood at the pooled proportions.
+                pA = SA ./ sum(SA); pB = SB ./ sum(SB)
+                ll = sum(rcopy(R"dmultinom($(y[i, :]), prob = $(i <= 4 ? pA : pB), log = TRUE)") for i in 1:8)
+                @test isapprox(res["diagnostics"]["mglm"]["log_likelihood"], ll; atol=1e-8)
+                @test res["diagnostics"]["n_tested"] == 1
+            end
+        end
+    end
+
     @testset "A non-finite MGLM estimate fails its taxon alone" begin
         if _mglm_ready()
             # A fit can be usable as a whole and still hold one coefficient
