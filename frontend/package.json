@@ -17,7 +17,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",
-    "svg2pdf.js": "^2.8.1"
+    "svg2pdf.js": "^2.9.0"
   },
   "devDependencies": {
     "@types/plotly.js": "^2.33.4",
