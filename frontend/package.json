@@ -29,6 +29,7 @@
   },
   "overrides": {
     "@types/react": "$@types/react",
-    "@types/react-dom": "$@types/react-dom"
+    "@types/react-dom": "$@types/react-dom",
+    "dompurify": "^3.5.1"
   }
 }
