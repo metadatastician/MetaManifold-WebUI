@@ -42,6 +42,9 @@ include("canonical.jl")
 
 # Analysis
 include("analysis/clade_cumulus.jl")
+# The tree viewer's `tip:` and `split:` identifiers (#27), vendored from
+# MetaManifold-Evidence.
+include("analysis/split_id.jl")
 include("analysis/diversity.jl")
 include("analysis/analysis.jl")
 include("analysis/compositional.jl")
