@@ -7,7 +7,7 @@
       "dependencies": {
         "@upsetjs/react": "^1.11.0",
         "jspdf": "^4.2.1",
-        "plotly.js-dist-min": "^2.35.2",
+        "plotly.js-dist-min": "^4.3.1",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-router-dom": "^7.18.7",
@@ -199,7 +199,7 @@
 
     "picomatch": ["picomatch@4.0.7", "", {}, "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA=="],
 
-    "plotly.js-dist-min": ["plotly.js-dist-min@2.35.3", "", {}, "sha512-sz2HLP8gkysLx/BanM2PtJTtZ1PLPwdHwMWNri2YxLBy3IOeuDsVQtlmWa4hoK3j/fi4naaD3uZJqH5ozM3zGg=="],
+    "plotly.js-dist-min": ["plotly.js-dist-min@4.3.1", "", {}, "sha512-l+I30mRR6RGc531WCrXHl2E8K17lVvsWBQFkYzz870FudpGLY3g3W/fgU97fP1Pt2fZXAV90miV56AvMufA9Eg=="],
 
     "postcss": ["postcss@8.5.33", "", { "dependencies": { "nanoid": "^3.3.20", "picocolors": "^1.1.1", "source-map-js": "^1.2.2" } }, "sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ=="],
 
