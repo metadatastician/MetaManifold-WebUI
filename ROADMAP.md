@@ -20,6 +20,19 @@ occupancy work. The GitHub Wiki roadmap still needs a synchronized update; see
   detection histories (sites × visits × taxa), with group occupancy ψ and a
   common detection probability p. This is a low-level estimator only.
 
+## Upstream contributions awaiting review
+
+- [JoshuaJewell/MetaManifold-WebUI#71](https://github.com/JoshuaJewell/MetaManifold-WebUI/pull/71)
+  fits upstream's `multinomial` in closed form instead of with MGLM, and adds
+  an overdispersion check. That departs from the method upstream ruled on #22,
+  so it waits on Joshua's decision. This fork's `mn_backend: mglm` is
+  unchanged.
+- [JoshuaJewell/MetaManifold-WebUI#68](https://github.com/JoshuaJewell/MetaManifold-WebUI/pull/68)
+  (recoverable SSH stages) waits on review and merge.
+
+Both passed upstream CI on 1 December 2026; see the
+[handover note](docs/maintenance/handover-2026-12-08-upstream-pr68-pr71.md).
+
 ## Not available as a workflow yet
 
 Occupancy cannot yet be selected in AnalysisConfig or run through the regular
