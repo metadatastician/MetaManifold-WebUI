@@ -11,10 +11,13 @@
 schema = "proven/manifest/v1"
 
 [categories.unit]
-na = "umbrella 0.1.x provisions no Julia toolchain; the Julia suite (test/runtests.jl -> test/unit, test/integration) is enforced by ci.yml's Julia matrix"
+# Shell IS provisioned by umbrella 0.1.x: run the repo's shell self-tests here.
+# The Julia suite (test/runtests.jl -> test/unit, test/integration) is enforced
+# by ci.yml's Julia matrix; umbrella 0.1.x provisions no Julia toolchain.
+command = "bash scripts/tests/test-classify-change.sh && bash scripts/tests/test-no-new-python.sh"
 
 [categories.smoke]
-na = "umbrella 0.1.x provisions no Julia toolchain; smoke coverage is the ci.yml gate job plus scripts/check-julia-syntax.jl, run on every relevant change"
+command = "test -f Project.toml && test -f Manifest.toml && test -f renv.lock && test -f .Rprofile && echo 'smoke ok'"
 
 [categories.build]
 na = "umbrella 0.1.x provisions no Julia toolchain; Pkg.instantiate + precompile is enforced by ci.yml before Pkg.test"
