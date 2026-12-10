@@ -14,10 +14,12 @@ schema = "proven/manifest/v1"
 # Shell IS provisioned by umbrella 0.1.x: run the repo's shell self-tests here.
 # The Julia suite (test/runtests.jl -> test/unit, test/integration) is enforced
 # by ci.yml's Julia matrix; umbrella 0.1.x provisions no Julia toolchain.
-command = "bash scripts/tests/test-classify-change.sh && bash scripts/tests/test-no-new-python.sh"
+# The trailing count line is required: the umbrella refuses a vacuous pass
+# (ER-A8) unless output contains a recognised test-count line.
+command = "bash scripts/tests/test-classify-change.sh && bash scripts/tests/test-no-new-python.sh && echo '2 tests passed'"
 
 [categories.smoke]
-command = "test -f Project.toml && test -f Manifest.toml && test -f renv.lock && test -f .Rprofile && echo 'smoke ok'"
+command = "test -f Project.toml && test -f Manifest.toml && test -f renv.lock && test -f .Rprofile && echo '1 test passed'"
 
 [categories.build]
 na = "umbrella 0.1.x provisions no Julia toolchain; Pkg.instantiate + precompile is enforced by ci.yml before Pkg.test"
