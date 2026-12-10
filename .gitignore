@@ -254,6 +254,8 @@ docs/*
 !docs/cladistics/
 !docs/format-migration.md
 !docs/maintenance/
+!docs/status/
+!docs/status/**
 !docs/proposals/
 !docs/security/
 !docs/statistics/
@@ -330,6 +332,10 @@ archive/
 !.editorconfig
 !.gitleaks.toml
 !.Rprofile
+!.gitattributes
+!.proven.toml
+!.well-known
+!.well-known/**
 
 # Brainstorming visual-companion scratch (mock-ups, server state)
 .superpowers/

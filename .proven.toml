@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MPL-2.0
+# Manifest for the proven umbrella gate (.github/workflows/proven.yml).
+# Schema: proven/manifest/v1. Fail-closed: every category needs a command, a
+# written N/A reason, or an unexpired waiver.
+#
+# This repository is a Julia package plus a Bun/TypeScript frontend with R
+# interop. Umbrella release 0.1.x provisions shell and Rust toolchains only,
+# so the Julia/R/Bun sweeps are NOT run by the umbrella: they are enforced by
+# this repo's own ci.yml, julia-canary.yml and language-policy.yml, and are
+# accounted for here with reasons (DOG-01: nothing is silently skipped).
+schema = "proven/manifest/v1"
+
+[categories.unit]
+na = "umbrella 0.1.x provisions no Julia toolchain; the Julia suite (test/runtests.jl -> test/unit, test/integration) is enforced by ci.yml's Julia matrix"
+
+[categories.smoke]
+na = "umbrella 0.1.x provisions no Julia toolchain; smoke coverage is the ci.yml gate job plus scripts/check-julia-syntax.jl, run on every relevant change"
+
+[categories.build]
+na = "umbrella 0.1.x provisions no Julia toolchain; Pkg.instantiate + precompile is enforced by ci.yml before Pkg.test"
+
+[categories.p2p]
+na = "single-repository package with no peer-to-peer seam; the Julia-R-Bun seams are exercised by test/integration/test_pipeline.jl and test_server.jl in ci.yml"
+
+[languages.ignore.julia]
+reason = "umbrella 0.1.x has no Julia toolchain; enforced by this repo's ci.yml (Julia matrix) and julia-canary.yml"
+
+[languages.ignore.r]
+reason = "umbrella 0.1.x has no R toolchain; R paths are exercised via renv + .Rprofile in ci.yml's provenance and reference tests"
+
+[languages.ignore.javascript]
+reason = "frontend tests run under Bun in this repo's ci.yml; the estate anchor forbids Node.js and npm, and the umbrella 0.1.x provisions neither bun nor node"
+
+# Bench history is keyed by name. The bench/ scripts are Julia and need the
+# full toolchain, so bench regression gating is declared planned below rather
+# than claimed; no baseline is asserted that has not been measured.
+
+# Sweep 2 census: every category of the standards TESTING-TAXONOMY is declared.
+# A claim here is never stronger than what ci.yml actually runs.
+[taxonomy]
+unit = "enforced"
+smoke = "enforced"
+build = "enforced"
+p2p = { na = "no peer-to-peer pair; seams covered by integration tests in ci.yml" }
+e2e = { enforced = "test/integration/test_server.jl + test/determinism/* in ci.yml" }
+execution-runtime = { na = "local analysis server; not a long-running deployed runtime" }
+reflexive = { planned = "self-referential config-hash tests exist (test_config_hashing.jl); taxonomy wiring planned" }
+lifecycle = { na = "no installable lifecycle beyond Pkg.test; install.sh/install.jl covered by ci.yml" }
+property = { planned = "property-style checks live in test/unit; ProvenTests grading not yet wired" }
+mutation = { planned = "test/mutants-style checks not yet in the Julia suite" }
+fuzz = { planned = "no fuzz harness in this repo yet" }
+contract = { planned = "oracle fixtures under test/fixtures and test/references act as contracts; formal contract tests planned" }
+regression = { enforced = "reference fixtures (test/references, test/fixtures) checked in ci.yml; bench regression gate planned" }
+chaos = { na = "no deployed service in CI" }
+compatibility = { planned = "Julia 1.9/1.x matrix in ci.yml covers version compatibility; explicit compat ledger planned" }
+proof-regression = { na = "no formal proof corpus in this repo; proofs.yml covers the estate evidence repo" }
+type-safe = { na = "Julia is not a proof assistant; type-safety grading lives in proven-tests-and-benches" }
+drift = { planned = "workflow drift checked by estate-audit caller; code drift not yet gated" }
