@@ -11,7 +11,6 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'codecov/codecov-action@v7.1.1'
         - 'oven-sh/setup-bun@v2.2.0'
-    '.github/workflows/codeql.yml': []
     '.github/workflows/doi.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/format-readiness.yml':
