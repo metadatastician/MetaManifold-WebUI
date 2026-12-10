@@ -161,6 +161,20 @@ using MetaManifold.Categories, MetaManifold.CompositionLibrary
 # The load is everything above: the packages and MetaManifold itself.
 push!(_TIMINGS, ("load packages and MetaManifold", time() - _SCRIPT_START))
 
+## Preflight notice (a notice, never a gate): the suite is designed to pass on
+# machines without the external binaries or the renv.lock R packages — the live
+# probes then skip, or assert the specified refusal. When R is present but
+# lockfile packages are missing, say how to get the full environment, instead of
+# leaving the skipped probes to be discovered one by one (see issue #75).
+try
+    missing = MetaManifold.RRuntime.missing_r_packages()
+    if !isempty(missing)
+        @info "R is present but some renv.lock packages are missing; live R probes will skip or assert the refusal. Restore the full environment with `renv::restore()` (or `./install.sh`) to run them for real." packages = missing
+    end
+catch
+    ## R itself is absent: the gated probes skip, as designed.
+end
+
 ## Unit tests (always run)
 # The table is printed even when a test fails, so the cost of a failing run is
 # visible too. The failure still propagates: finally does not swallow it.
