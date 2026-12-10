@@ -34,6 +34,9 @@ reason = "umbrella 0.1.x has no R toolchain; R paths are exercised via renv + .R
 [languages.ignore.javascript]
 reason = "frontend tests run under Bun in this repo's ci.yml; the estate anchor forbids Node.js and npm, and the umbrella 0.1.x provisions neither bun nor node"
 
+[languages.ignore.node]
+reason = "frontend is Bun-only (frontend/bun.lock); the estate anchor forbids Node.js and npm, so the umbrella's node sweep must not run here — enforced instead by language-policy.yml (no new Python/no Node) in ci.yml"
+
 # Bench history is keyed by name. The bench/ scripts are Julia and need the
 # full toolchain, so bench regression gating is declared planned below rather
 # than claimed; no baseline is asserted that has not been measured.

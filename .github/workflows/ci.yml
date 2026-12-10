@@ -37,7 +37,7 @@ jobs:
       # further back still.
       - name: Checkout the change
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false   # nothing here pushes
           fetch-depth: 0
@@ -86,7 +86,7 @@ jobs:
       # both, and a stacked PR's merge base sits further back still.
       - name: Checkout the change
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false   # nothing here pushes
           fetch-depth: 0
@@ -160,7 +160,7 @@ jobs:
         statistics_adversarial statistics_properties statistics_ui
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false   # nothing here pushes
 
@@ -235,7 +235,7 @@ jobs:
       # Bun and the frontend need nothing from R or Julia, so they run first: a
       # broken frontend fails in about a minute, not after the R and Julia setup.
       - name: Set up Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
 
@@ -262,7 +262,7 @@ jobs:
       # and the Manifest. The job's own name is in the key so the standards job
       # does not race this one to save the same entry.
       - name: Cache Julia packages and compiled caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.julia/artifacts
@@ -298,7 +298,7 @@ jobs:
       # the restore runs as root. The run id makes each key unique so every attempt
       # saves its progress; restore-keys picks the newest match.
       - name: Restore the renv cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: /opt/renv-cache
           key: renv-${{ runner.os }}-R${{ env.R_APT_VERSION }}-${{ hashFiles('renv.lock') }}-${{ github.run_id }}
@@ -350,7 +350,7 @@ jobs:
 
       - name: Save the renv cache
         if: always() && steps.renv_after.outputs.hash != steps.renv_before.outputs.hash
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: /opt/renv-cache
           key: renv-${{ runner.os }}-R${{ env.R_APT_VERSION }}-${{ hashFiles('renv.lock') }}-${{ github.run_id }}
@@ -552,7 +552,7 @@ jobs:
 
       - name: Retain validated-statistics benchmark
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: validated-statistics-benchmark
           path: ${{ runner.temp }}/validated-statistics-benchmark.json
@@ -577,7 +577,7 @@ jobs:
           julia scripts/process-ci-coverage.jl
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+        uses: codecov/codecov-action@v7.1.1
         with:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -596,7 +596,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false   # nothing here pushes
 
@@ -614,7 +614,7 @@ jobs:
       # Same reasoning as the Julia tests job: the compiled caches depend on the
       # Julia pin and on the R that RCall was built against.
       - name: Cache Julia packages and compiled caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.julia/artifacts
@@ -718,7 +718,7 @@ jobs:
 
       - name: Retain statistics evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: statistics-standards
           path: |
@@ -757,7 +757,7 @@ jobs:
       # cannot read from env. The hash step refuses to run if the two differ.
       AGDA_IMAGE: debian:trixie-20250929-slim@sha256:1caf1c703c8f7e15dcf2e7769b35000c764e6f50e4d7401c355fb0248f3ddfdb
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false   # nothing here pushes
 
@@ -789,7 +789,7 @@ jobs:
       - name: Look for a reusable pass
         id: lookup
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           lookup-only: true
           path: ${{ runner.temp }}/agda-pass-marker
@@ -876,7 +876,7 @@ jobs:
 
       - name: Save the pass marker
         if: steps.reuse.outputs.reused != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: ${{ runner.temp }}/agda-pass-marker
           key: agda-pass-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}.${{ github.run_attempt }}
@@ -889,7 +889,7 @@ jobs:
     container: debian:trixie-20250929-slim@sha256:1caf1c703c8f7e15dcf2e7769b35000c764e6f50e4d7401c355fb0248f3ddfdb
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false   # nothing here pushes
       - name: Install proof tools
