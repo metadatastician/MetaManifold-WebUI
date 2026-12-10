@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out the pull request's history
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The branch tip, not GitHub's `refs/pull/<n>/merge` commit. The
           # synthetic merge has two parents by construction, so checking it out

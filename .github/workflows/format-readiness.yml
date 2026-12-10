@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Julia
@@ -36,7 +36,7 @@ jobs:
         id: pins
         run: julia --startup-file=no scripts/formats/read_pins.jl
       - name: Checkout pinned reference source
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hyperpolymath/ijson-jcs
           ref: ${{ steps.pins.outputs.revision }}
