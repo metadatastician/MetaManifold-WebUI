@@ -256,6 +256,9 @@ docs/*
 !docs/maintenance/
 !docs/status/
 !docs/status/**
+!docs/GOVERNANCE.adoc
+!docs/ARCHITECTURE.adoc
+!docs/MAINTAINERS.adoc
 !docs/proposals/
 !docs/security/
 !docs/statistics/
@@ -336,6 +339,7 @@ archive/
 !.proven.toml
 !.well-known
 !.well-known/**
+!.tool-versions
 
 # Brainstorming visual-companion scratch (mock-ups, server state)
 .superpowers/

@@ -4,7 +4,7 @@
   :schema-version "1.0.0"
   :canonical-name "MetaManifold-WebUI"
   :repo-uuid #u8"gv-clade-index:github.com/hyperpolymath/MetaManifold-WebUI"
-  :beholding-chora #u5"estate/chora"
+  :beholding-chora #u8"estate:chora"
   (identity :owner "hyperpolymath" :primary-forge github :fork-of "JoshuaJewell/MetaManifold-WebUI")
   (front-doors :human "README.md" :agent "CONTRIBUTING.md")
   (authority

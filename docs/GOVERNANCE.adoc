@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= Governance: MetaManifold-WebUI (metadatastician fork)
+
+This fork is maintained by Jonathan D.A. Jewell (@hyperpolymath /
+@metadatastician) as part of the hyperpolymath estate. It carries
+estate-side changes ahead of, and alongside, review with the upstream
+project JoshuaJewell/MetaManifold-WebUI.
+
+== Decision making
+
+- Day-to-day changes land as pull requests against `main`; every commit
+  is signed with a key registered on the maintainer's GitHub account.
+- Estate-wide policy (pinning, signing, language bans, workflow posture)
+  is set at the estate level in `metadatastician/standards` and enforced by
+  repository rulesets and the estate audit; this repo does not override it.
+- Scientific and schema decisions that affect upstream are proposed
+  upstream first, in JoshuaJewell/MetaManifold-WebUI, and mirrored here
+  only when the fork needs them earlier.
+
+== Branch and merge policy
+
+- `main` is the integration branch; direct pushes are blocked by rulesets.
+- Pull requests merge fast-forward only, with signed commits and a
+  descriptive standalone commit message.
+- The fork tracks upstream `main`; upstream merges are pulled in
+  deliberately, not automatically.
+
+== Security and disclosure
+
+See `SECURITY.md` (root) and `.well-known/security.txt`. Vulnerability
+reports go through GitHub private vulnerability reporting; defects shared
+with upstream are coordinated with the upstream maintainer.
+
+== Conduct
+
+`CODE_OF_CONDUCT.md` applies in all project spaces.
