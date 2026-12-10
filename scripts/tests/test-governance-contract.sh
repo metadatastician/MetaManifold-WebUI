@@ -9,6 +9,11 @@ mkdir -p "$fixture/scripts/ci" "$fixture/config/hypatia" "$fixture/.github/workf
 cp "$ROOT/scripts/check-governance-contract.sh" "$fixture/scripts/"
 reset_fixture() {
   cp "$ROOT"/.github/workflows/*.yml "$fixture/.github/workflows/"
+  # The contract requires actions.lock to exist whenever a workflow claims
+  # gh actions-lock management; the fixture must carry it too.
+  if [ -f "$ROOT/.github/workflows/actions.lock" ]; then
+    cp "$ROOT/.github/workflows/actions.lock" "$fixture/.github/workflows/"
+  fi
   cp "$ROOT/config/hypatia/upstream-typescript-allowlist.txt" "$fixture/config/hypatia/"
   cp "$ROOT/scripts/ci/fetch-statistics-tools.sh" "$fixture/scripts/ci/"
 }
