@@ -129,7 +129,7 @@ jobs:
   fleet:
     name: Fleet report-backs
     needs: [workflow-contract]
-    uses: hyperpolymath/gitbot-fleet/.github/workflows/fleet-report-back-reusable.yml@55cb139d9c40938ebd20f917bb39d6c075e0bdce
+    uses: hyperpolymath/gitbot-fleet/.github/workflows/fleet-report-back-reusable.yml@8fd4c70c68e7acba95e96f87fd78554f126fdb2e
     permissions:
       contents: read
 
