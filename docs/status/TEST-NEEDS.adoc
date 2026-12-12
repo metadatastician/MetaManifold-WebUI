@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= TEST-NEEDS: MetaManifold-WebUI (metadatastician fork)
+
+Declarations below are derived from the test tree as it exists on `main`;
+nothing is claimed that ci.yml does not run. Categories follow the standards
+`3-practice/testing-and-benchmarking/TESTING-TAXONOMY.adoc`.
+
+== Current State
+
+[cols="2,1,4", options="header"]
+|===
+| Category | Count | Details
+
+| *Unit tests (Julia)* | many | `test/runtests.jl` -> `test/unit/*` (analysis, composition, config, databases, determinism, provenance, ...), run by `Pkg.test()` in ci.yml
+| *Unit tests (shell)* | several | `scripts/tests/*`, `scripts/ci/classify-change.sh` self-test in ci.yml gate job
+| *Integration tests* | 2 | `test/integration/test_pipeline.jl`, `test/integration/test_server.jl`
+| *Determinism tests* | 1 dir | `test/determinism/` (cross-process shell + DADA2 R script)
+| *Reference / regression* | 1 dir + fixtures | `test/references/*` (ordination + summary references, bc/awk/shell), `test/fixtures/` (formats, provenance, JCS oracle)
+| *Generated-input tests* | 1 | `test/gen/splitid_kat.ts` fixture for the frontend
+| *Benchmarks* | 8 | `bench/` (cladistics, compositional_differential, compositional_scaling, constrained_ordination, advanced_zero_handling, null_calibration, layer1_mock_recovery, validated_statistics.jl)
+| *Fuzz tests* | 0 | none in this repo
+| *Workflow tests* | several | `scripts/tests/test-classify-change.sh` and script self-tests wired into ci.yml
+|===
+
+== Taxonomy declaration
+
+Mirrored from `.proven.toml [taxonomy]`; the two must not drift.
+
+* unit, smoke, build, e2e, regression: *enforced* by ci.yml on every relevant change
+* p2p, execution-runtime, lifecycle, chaos, proof-regression, type-safe: *N/A* with reasons in `.proven.toml`
+* reflexive, property, mutation, fuzz, contract, compatibility, drift: *planned* (see `.proven.toml`)
+
+== Bench note
+
+`bench/` scripts require the full Julia + R toolchain and are not gated by a
+regression baseline yet. A bench baseline + regression check
+(`benches/baseline.json` + `scripts/check-bench-regression.sh` pattern from
+rsr-template-repo) is planned; until then no bench result is asserted in CI.

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= Architecture: MetaManifold-WebUI
+
+MetaManifold-WebUI is a local web application for compositional
+microbiome-style data analysis: a Julia server, a Bun/TypeScript
+frontend, and R interop for the bioinformatics toolchain.
+
+== Components
+
+[cols="1,3", options="header"]
+|===
+| Component | Role
+
+| `src/` (Julia) | HTTP server and analysis engine; package `MetaManifold`,
+  pinned by `Project.toml`/`Manifest.toml`. Entry points serve the API and
+  the static frontend.
+| `frontend/` (TypeScript, Bun) | Single-page UI (Vite build), locked by
+  `frontend/bun.lock`. The estate forbids Node.js/npm; Bun only.
+| `R/` + `renv.lock` + `.Rprofile` | R toolchain drivers for external
+  bioinformatics tools (DADA2, cutadapt, FastQC, FastTree, IQ-TREE, Gappa);
+  versions pinned in `renv.lock`, R itself pinned in
+  `config/defaults/tool_versions.yml`.
+| `config/` | Project defaults; `config/defaults/tool_versions.yml` is the
+  single source of truth for external tool pins.
+| `scripts/` | Install (`install.sh`, `install.jl`), CI classifiers, and
+  self-tests under `scripts/tests/`.
+| `test/` | Julia suite (`runtests.jl` -> `unit/`, `integration/`),
+  determinism tests, reference fixtures (`references/`, `fixtures/`).
+| `bench/` | Julia benchmark scripts (not CI-gated; no asserted baseline yet).
+| `proofs/`, `docs/` | Estate evidence and documentation.
+|===
+
+== Data flow
+
+Frontend (Bun/Vite) -> Julia HTTP API -> analysis modules -> DuckDB for
+queryable results -> R subprocesses for toolchain steps -> provenance
+captured per run (tool versions, config hash) and exposed in the UI.
+
+== Enforcement points
+
+- `ci.yml`: relevance gate, Julia matrix tests, script self-tests.
+- `language-policy.yml`: no new Python / no Node.
+- `hypatia-scan.yml`, `secret-scanner.yml`, `scorecard.yml`: estate
+  governance and security scans.
+- `proven.yml` + `main-estate-audit.yml`: estate umbrella and audit callers.
+- `proven-lock-gate.yml` + `actions.lock`: pinned-action lock gate.

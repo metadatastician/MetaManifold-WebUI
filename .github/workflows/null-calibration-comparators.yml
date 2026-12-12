@@ -105,7 +105,7 @@ jobs:
           fi
 
       - name: Check out the measured commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           # The results commit needs the token; nothing else in this job writes.
           persist-credentials: true
@@ -131,7 +131,7 @@ jobs:
       # dada2, vegan, glmGamPoi and their dependencies from source on every run,
       # which is most of the wall clock and none of the information.
       - name: Restore the renv cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: /opt/renv-cache
           key: renv-${{ runner.os }}-R${{ env.R_APT_VERSION }}-${{ hashFiles('renv.lock') }}-${{ github.run_id }}
@@ -160,7 +160,7 @@ jobs:
 
       - name: Save the renv cache
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: /opt/renv-cache
           key: renv-${{ runner.os }}-R${{ env.R_APT_VERSION }}-${{ hashFiles('renv.lock') }}-${{ github.run_id }}
@@ -303,7 +303,7 @@ jobs:
 
       - name: Retain the raw cells
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: null-calibration-raw
           path: |

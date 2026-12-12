@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# CODEOWNERS — review assignments for the estate fork
+
+# Default owner for everything
+* @hyperpolymath
+
+# Security-sensitive files require explicit review
+SECURITY.md @hyperpolymath
+.well-known/ @hyperpolymath
+.github/workflows/ @hyperpolymath
+*_chora.deed @hyperpolymath
+coordination.k9 @hyperpolymath
+*.k9.ncl @hyperpolymath
+Manifest.toml @hyperpolymath
+renv.lock @hyperpolymath
