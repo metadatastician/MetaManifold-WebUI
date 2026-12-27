@@ -198,9 +198,9 @@ function _vs_make_run(root::String)
             ["SeqName VARCHAR", "sequence VARCHAR", "Pident INTEGER",
              "Accession VARCHAR", "rRNA VARCHAR", "Organellum VARCHAR",
              "specimen VARCHAR"],
-            ["$rank VARCHAR" for rank in ranks],
-            ["$(rank)_dada2 VARCHAR" for rank in ranks],
-            ["$(rank)_boot INTEGER" for rank in ranks],
+            ["\"$rank\" VARCHAR" for rank in ranks],
+            ["\"$(rank)_dada2\" VARCHAR" for rank in ranks],
+            ["\"$(rank)_boot\" INTEGER" for rank in ranks],
             ["s1 BIGINT", "s2 BIGINT"]), ", ")
         DBInterface.execute(con, "CREATE TABLE merged_pipeline ($pipeline_columns)")
         for (seq, genus, s1, s2) in (("seq1", "G", 1, 10), ("seq2", "G", 2, 20),
