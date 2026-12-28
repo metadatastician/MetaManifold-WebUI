@@ -49,7 +49,7 @@ export function formatStat(value: number | null): string {
 export function configLine(result: DifferentialResult): string {
   const c = result.config
   if (c.method === 'multinomial' || c.method === 'dirichlet_multinomial') {
-    return `method ${c.method}, reference taxon ${result.diagnostics.reference_taxon}, min_prevalence ${c.min_prevalence}; estimate is the fold change of each taxon's ratio to the reference taxon`
+    return `method ${c.method}, reference taxon ${result.diagnostics.reference_taxon}, min_prevalence ${c.min_prevalence}; estimate is the natural log of the change in each taxon's ratio to the reference taxon; the effect is relative to the reference taxon, not a change in absolute abundance`
   }
   return c.method === 'clr_welch'
     ? `method clr_welch, replacement_delta ${c.replacement_delta}, min_prevalence ${c.min_prevalence}; estimate is a CLR difference, not a fold change`

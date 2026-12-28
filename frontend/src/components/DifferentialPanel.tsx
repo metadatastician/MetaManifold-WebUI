@@ -166,7 +166,7 @@ export function DifferentialPanel({ study, runs, option, aggregate }: {
                   <th style={{ ...head, textAlign: 'left' }}>{result.rank}</th>
                   <th style={head}>{result.effect.label}</th>
                   {result.config.method === 'nb_glm' && <th style={head}>Estimate (ln)</th>}
-                  <th style={head}>SE</th>
+                  <th style={head}>SE (ln)</th>
                   <th style={head}>p</th>
                   <th style={head}>padj (BH)</th>
                   <th style={{ ...head, textAlign: 'left' }}>Status</th>

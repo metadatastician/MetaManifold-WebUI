@@ -92,7 +92,7 @@ describe('compositional results', () => {
   }
 
   test('the settings line names the reference taxon actually used', () => {
-    expect(configLine(mn)).toBe("method dirichlet_multinomial, reference taxon Prevotella, min_prevalence 0.1; estimate is the fold change of each taxon's ratio to the reference taxon")
+    expect(configLine(mn)).toBe("method dirichlet_multinomial, reference taxon Prevotella, min_prevalence 0.1; estimate is the natural log of the change in each taxon's ratio to the reference taxon; the effect is relative to the reference taxon, not a change in absolute abundance")
   })
 
   test('the reference row is kept in the CSV with no statistics', () => {
