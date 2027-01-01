@@ -1,18 +1,53 @@
 // SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
 // SPDX-License-Identifier: MPL-2.0
 
-import type { DifferentialResult, DifferentialRow } from '../api/types'
+import type { ConfigMap, DifferentialMethod, DifferentialResult, DifferentialRow } from '../api/types'
+
+export function studyDifferential(config: ConfigMap) {
+  const name = config['analysis.differential.method']?.value ?? 'nb_glm'
+  const method = typeof name === 'string' ? name.trim().toLowerCase() : ''
+  if (method !== 'nb_glm' && method !== 'clr_welch' && method !== 'aldex2' && method !== 'ancombc') {
+    throw Error('Invalid differential abundance method in study settings.')
+  }
+  return {
+    method: method as DifferentialMethod,
+    optedIn: method === 'ancombc' && config['analysis.differential.experimental_ancombc']?.value === true,
+  }
+}
+
+/** An inherited decision is checked again by the server. Never replay stored consent. */
+export function differentialChoice(config: ReturnType<typeof studyDifferential> | null,
+                                   override: DifferentialMethod | '', checked: boolean) {
+  const method = override || config?.method
+  const experimental = method === 'ancombc'
+  const inherited = !override && experimental && config?.optedIn === true
+  return {
+    experimental, inherited,
+    ready: !!method && (!experimental || inherited || checked),
+    options: {
+      ...(override ? { method: override } : {}),
+      ...(inherited ? {} : { experimental_ancombc: experimental && checked }),
+    },
+  }
+}
+
+export function differentialTitle(result: DifferentialResult): string {
+  const name = result.config.method === 'ancombc' ? 'Experimental ANCOM-BC' : result.config.method
+  return `${name} · ${result.groups.contrast} vs ${result.groups.reference} · ${result.rank} · ${result.table}`
+}
 
 const COLUMNS = [
   'taxon', 'status', 'log2_fold_change', 'estimate', 'standard_error', 'statistic',
   'pvalue', 'padj', 'dispersion_theta', 'prevalence', 'note',
 ] as const
+const ALDEX_COLUMNS = [...COLUMNS, 'aldex_effect', 'aldex_diff_within', 'aldex_abundance',
+  'wilcoxon_pvalue', 'wilcoxon_padj'] as const
 
-/** Quote one CSV field when it holds a comma, quote or line break (RFC 4180). */
+/** Quote CSV delimiters and the comment marker used by the documented R reader. */
 export function csvField(value: string | number | null): string {
   if (value === null) return ''
   const s = String(value)
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return /["#,\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 /**
@@ -23,13 +58,24 @@ export function csvField(value: string | number | null): string {
  */
 export function differentialCsv(result: DifferentialResult): string {
   const { reference, contrast } = result.groups
+  const native = result.diagnostics.native_method
   const header = [
     `# Differential abundance: ${contrast} vs ${reference} (reference), rank ${result.rank}, table ${result.table}`,
     `# ${result.method}`,
     `# ${configLine(result)}`,
+    ...(native ? [`# ${native.package} ${native.version}`] : []),
+    ...(result.diagnostics.warnings ?? [])
+      .filter(warning => !result.method.includes(warning))
+      .map(warning => `# ${warning}`),
   ].map(l => l.replace(/[\r\n]+/g, ' '))
-  const rows = result.rows.map(r => COLUMNS.map(c => csvField(r[c])).join(','))
-  return [...header, COLUMNS.join(','), ...rows].join('\r\n') + '\r\n'
+  const columns = result.config.method === 'aldex2' ? ALDEX_COLUMNS : COLUMNS
+  const rows = result.rows.map(r => columns.map(c => csvField(r[c] ?? null)).join(','))
+  return [...header, columns.join(','), ...rows].join('\r\n') + '\r\n'
+}
+
+/** Structural-only results still have a decisions table and a downloadable CSV. */
+export function hasVolcanoData(result: DifferentialResult): boolean {
+  return result.diagnostics.n_tested > 0
 }
 
 /** Format a statistic for display: three significant figures, or a dash when absent. */
@@ -47,6 +93,13 @@ export function formatStat(value: number | null): string {
  */
 export function configLine(result: DifferentialResult): string {
   const c = result.config
+  if (c.method === 'aldex2') {
+    return `method aldex2, mc_samples ${c.mc_samples}, seed ${c.seed}, min_prevalence ${c.min_prevalence}; estimate is a log2 CLR difference; padj is expected BH across posterior instances`
+  }
+  if (c.method === 'ancombc') {
+    const optIn = c.experimental_ancombc === true ? 'experimental_ancombc true' : 'experimental opt-in not recorded'
+    return `method ancombc, ${optIn}, min_prevalence ${c.min_prevalence}; estimate is a natural-log abundance difference; structural zeros are separate decisions; FDR calibration is not established`
+  }
   return c.method === 'clr_welch'
     ? `method clr_welch, replacement_delta ${c.replacement_delta}, min_prevalence ${c.min_prevalence}; estimate is a CLR difference, not a fold change`
     : `method nb_glm, offset ${c.offset}, min_prevalence ${c.min_prevalence}`

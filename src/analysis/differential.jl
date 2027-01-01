@@ -4,7 +4,7 @@
 
 ## Differential abundance
 # Per-taxon models comparing two groups of samples, with Benjamini-Hochberg
-# correction across the taxa that produced a p-value. Two methods:
+# correction across the taxa that produced a p-value. Methods:
 #
 # - nb_glm: a negative-binomial GLM per taxon (MASS::glm.nb) on the observed
 #   integer read counts, with a library-size offset. There are no pseudocounts.
@@ -12,6 +12,10 @@
 #   log-ratios, over the taxa that pass `min_prevalence`, after their zeros are
 #   replaced by zCompositions::cmultRepl (Bayesian-multiplicative, for counts).
 #   The estimate is a difference in CLR units, not a fold change.
+# - aldex2: Dirichlet posterior log2 CLR tests from CompositionalDA, retaining
+#   its expected within-instance BH values.
+# - ancombc: the original two-group bias-corrected log-abundance model from
+#   CompositionalDA, with structural-zero decisions reported separately.
 #
 # Count matrices here are samples x taxa, as everywhere else in `Analysis`.
 # Anything that is not a non-negative integer count is refused rather than
@@ -20,15 +24,63 @@
 module Differential
 
 using DataFrames, RCall
+
+import CompositionalDA
+
+const ANCOMBC_WARNING = "Experimental ANCOM-BC: in a predeclared 4-versus-16 sample " *
+    "complete-null pilot, 19 of 29 successful fits made discoveries at q <= 0.05; " *
+    "three further fits refused. Numerical agreement with R does not establish " *
+    "FDR calibration. Independent scientific review remains pending."
+
+"Run the real package, retaining its data-refusal type and propagating installation/programming faults."
+function _native_fit(config, counts::Matrix{Int},
+                     taxa::AbstractVector{<:AbstractString}, groups::Vector{String})
+    try
+        if config.method == "aldex2"
+            CompositionalDA.aldex2(counts, taxa, groups;
+                mc_samples=config.mc_samples, seed=config.seed)
+        else
+            CompositionalDA.ancombc(counts, taxa, groups;
+                prevalence=0.0, structural_zeros=true, conserve=true)
+        end
+    catch e
+        e isa CompositionalDA.CompositionError && return NoTaxonFitted(sprint(showerror, e))
+        # User input and method arguments were checked before this call.
+        # A package ArgumentError (e.g. a malformed DAResult schema) must
+        # reach the server as a fault, outside its invalid_input handler.
+        e isa ArgumentError && error("$(config.method) package failure: $(sprint(showerror, e))")
+        rethrow()
+    end
+end
+
 using ..RRuntime: with_r_lock
 using ..Analysis: _palette_hex, R_WAIT_SECONDS
 export DifferentialConfig, ScalingRefusal, MASSUnavailable, ZCompositionsUnavailable,
        GlmGamPoiUnavailable, OFFSET_METHODS, METHODS, DISPERSIONS, tss_factors,
        rle_factors, size_factors, bh_adjust, validate_counts, replace_zeros,
-       clr_transform, fit_nb, fit_welch, differential_abundance, volcano_chart
+       clr_transform, fit_nb, fit_welch, differential_abundance, volcano_chart,
+       NoTaxonFitted
+
+"""
+    NoTaxonFitted(reason)
+
+What `differential_abundance` returns, in place of a result, when the comparison
+was well formed and still gave nothing to report: no taxon produced a p-value,
+the native package refused the composition, or a native statistic was not
+finite. `reason` says which, in the words shown to the user.
+
+It is a value and not an exception because it is an expected answer about the
+data. An exception from `differential_abundance` therefore always means
+something else: unusable input (`ArgumentError`), a missing package, or a fault.
+A caller that reports this outcome cannot mistake a fault for it, and a fault
+cannot be reported as it.
+"""
+struct NoTaxonFitted
+    reason::String
+end
 
 # Methods accepted under `analysis.differential.method`.
-const METHODS = ("nb_glm", "clr_welch")
+const METHODS = ("nb_glm", "clr_welch", "aldex2", "ancombc")
 
 # What `nb_glm` does and how it tests, accepted under
 # `analysis.differential.dispersion`: `"glm_nb"` fits each taxon with
@@ -54,11 +106,16 @@ const DEFAULT_DELTA = 0.65
 
 """
     DifferentialConfig(offset="tss", min_prevalence=0.0; method="nb_glm",
-                       replacement_delta=0.65, dispersion="glm_nb")
+                       replacement_delta=0.65, dispersion="glm_nb",
+                       mc_samples=128, seed=1, experimental_ancombc=false)
 
 Settings for one differential abundance analysis, read from
-`analysis.differential` in the pipeline config. `method` is `"nb_glm"` or
-`"clr_welch"`. `offset` names the size factor method (`"tss"` or `"rle"`) and is
+`analysis.differential` in the pipeline config. `method` is one of `METHODS`.
+`mc_samples` and `seed` control ALDEx2's posterior draws.
+ANCOM-BC requires `experimental_ancombc=true`. Its recorded small-unbalanced
+null pilot and pending scientific review are disclosed in `ANCOMBC_WARNING`,
+which accompanies results and exports; this opt-in makes no calibration claim.
+`offset` names the size factor method (`"tss"` or `"rle"`) and is
 used by `nb_glm` only: a library-size offset has no meaning for a test on
 log-ratios, which are already free of library size.
 `min_prevalence` is the fraction of samples, in [0, 1], in which a taxon must
@@ -85,10 +142,15 @@ struct DifferentialConfig
     min_prevalence    :: Float64
     replacement_delta :: Float64
     dispersion        :: String
+    mc_samples        :: Int
+    seed              :: Int
+    experimental_ancombc :: Bool
     function DifferentialConfig(offset::AbstractString="tss", min_prevalence::Real=0.0;
                                 method::AbstractString="nb_glm",
                                 replacement_delta::Real=DEFAULT_DELTA,
-                                dispersion::AbstractString="glm_nb")
+                                dispersion::AbstractString="glm_nb",
+                                mc_samples::Integer=128, seed::Integer=1,
+                                experimental_ancombc::Bool=false)
         m = lowercase(strip(String(method)))
         m in METHODS || throw(ArgumentError(
             "analysis.differential.method must be one of $(join(METHODS, ", ")), not '$method'"))
@@ -107,7 +169,14 @@ struct DifferentialConfig
             "analysis.differential.min_prevalence must be a fraction in [0, 1], not $min_prevalence"))
         (isfinite(replacement_delta) && 0 < replacement_delta < 1) || throw(ArgumentError(
             "analysis.differential.replacement_delta must be in (0, 1), not $replacement_delta"))
-        new(m, o, Float64(min_prevalence), Float64(replacement_delta), d)
+        (2 <= mc_samples <= 4096 && !(mc_samples isa Bool)) || throw(ArgumentError(
+            "analysis.differential.mc_samples must be an integer from 2 to 4096"))
+        (0 <= seed <= typemax(Int32) && !(seed isa Bool)) || throw(ArgumentError(
+            "analysis.differential.seed must be an integer from 0 to $(typemax(Int32))"))
+        m == "ancombc" && !experimental_ancombc && throw(ArgumentError(
+            ANCOMBC_WARNING * " Explicit experimental_ancombc=true is required."))
+        new(m, o, Float64(min_prevalence), Float64(replacement_delta), d,
+            Int(mc_samples), Int(seed), experimental_ancombc)
     end
 end
 
@@ -751,7 +820,8 @@ _row(taxon, prevalence, note) = Dict{String,Any}(
 
 """
     differential_abundance(counts, samples, taxa, groups; reference, contrast,
-                           config=DifferentialConfig()) -> Dict{String,Any}
+                           config=DifferentialConfig())
+        -> Dict{String,Any}
 
 Test every taxon (column) of the samples x taxa read-count matrix for a
 difference in abundance between the samples labelled `contrast` and those
@@ -787,13 +857,23 @@ family is the fitted taxa that produced a p-value; failed and filtered taxa
 carry `padj = nothing`. The result's `effect` names the row key that holds the
 effect size and its label.
 
-Throws `ArgumentError` for unusable input (including a zero replacement that
-cannot be made), `ScalingRefusal` when the offset cannot be computed,
+`aldex2` and `ancombc` call the declared CompositionalDA dependency directly.
+There is no optional loader or stand-in backend. ANCOM-BC requires explicit
+`experimental_ancombc=true`; the adverse-calibration warning accompanies its
+result and exported method description. Structural-zero decisions have no
+numerical p-value and do not enter the testing family.
+
+Returns `NoTaxonFitted`, not a result, when the comparison was well formed and
+gave nothing to report: no taxon produced a p-value (including when the
+`glm_gp` fit fails), the native package refused the composition, or a native
+statistic was not finite. That is an answer about the data, so it is a value.
+
+Throws only for what is not such an answer: `ArgumentError` for unusable input
+(including a zero replacement that cannot be made), `ScalingRefusal` when the offset cannot be computed,
 `MASSUnavailable`, `GlmGamPoiUnavailable` or `ZCompositionsUnavailable` when a
-required R package is missing, `RBusyError` when the R runtime stays busy, and
-an `ErrorException` when no taxon could be fitted at all, including when the
-`glm_gp` fit fails. Uncaught R errors from the fitting and zero-replacement
-helpers propagate.
+required R package is missing, and `RBusyError` when the R runtime stays busy.
+Uncaught R errors from the fitting and zero-replacement helpers, and unexpected
+native errors other than `CompositionError`, propagate.
 """
 function differential_abundance(counts::AbstractMatrix{<:Real},
                                 samples::AbstractVector{<:AbstractString},
@@ -814,7 +894,7 @@ function differential_abundance(counts::AbstractMatrix{<:Real},
     # library size and no composition, so neither method can use it. It is left
     # out, and named in `diagnostics.samples_without_reads`, rather than letting
     # one empty sample refuse the whole analysis.
-    has_reads = [sum(view(counts, i, :)) > 0 for i in axes(counts, 1)]
+    has_reads = [any(>(0), view(counts, i, :)) for i in axes(counts, 1)]
     without_reads = String.(samples[.!has_reads])
     if !isempty(without_reads)
         counts, samples, groups = counts[has_reads, :], samples[has_reads], groups[has_reads]
@@ -831,14 +911,97 @@ function differential_abundance(counts::AbstractMatrix{<:Real},
     n = length(samples)
     present = [count(>(0), view(counts, :, j)) for j in axes(counts, 2)]
     prevalence = present ./ n
+    native_adjustment = config.method in ("aldex2", "ancombc")
     rows = [_row(taxa[j], prevalence[j],
+                 native_adjustment && iszero(present[j]) ? "no reads in either condition" :
                  "present in $(present[j]) of $n samples, below " *
                  "analysis.differential.min_prevalence = $(config.min_prevalence)")
             for j in axes(counts, 2)]
     levels = (String(reference), String(contrast))
     diagnostics = Dict{String,Any}("samples_without_reads" => without_reads)
 
-    if config.method == "nb_glm"
+    if native_adjustment
+        tested = findall(j -> present[j] > 0 && prevalence[j] >= config.min_prevalence, axes(counts, 2))
+        length(tested) >= 2 || throw(ArgumentError("native compositional methods need at least two retained taxa"))
+        all(x -> x <= typemax(Int) && Float64(x) == x, @view counts[:, tested]) ||
+            throw(ArgumentError("native counts must fit Int and convert exactly to Float64"))
+        # Stable labels make the package's sorted contrast agree with the
+        # user's requested direction, irrespective of run-name sorting.
+        native_groups = [g == reference ? "0" : "1" for g in groups]
+        native = _native_fit(config,
+            Matrix{Int}(counts[:, tested]), taxa[tested], native_groups)
+        native isa NoTaxonFitted && return native
+        by_taxon = Dict(String(r.feature) => r for r in eachrow(native.table))
+        # Unexpected package output is a contract error. Never turn a missing
+        # feature into a prevalence exclusion or silently overwrite duplicates.
+        length(by_taxon) == nrow(native.table) == length(tested) &&
+            issetequal(keys(by_taxon), taxa[tested]) ||
+            error("$(config.method) did not return exactly one row per retained taxon")
+        aldex = config.method == "aldex2"
+        for j in tested
+            f = by_taxon[taxa[j]]
+            if !aldex && f.status != "tested"
+                f.status in ("structural_zero", "structural_zero_both") ||
+                    error("unexpected ANCOM-BC status $(f.status)")
+                rows[j]["status"] = "structural_zero"
+                # The package's group1/group2 are our stable 0/1 labels, hence
+                # reference/contrast. Overall prevalence alone loses direction.
+                absent = String[]
+                f.structural_zero_group1 && push!(absent, "reference $(repr(reference))")
+                f.structural_zero_group2 && push!(absent, "contrast $(repr(contrast))")
+                isempty(absent) && error("ANCOM-BC structural decision lacks an absent condition")
+                rows[j]["note"] = "structural absence in " * join(absent, " and ") *
+                    "; presence/absence decision, no numerical p-value"
+                continue
+            end
+            # JSON cannot faithfully carry Inf or NaN. Check secondary
+            # statistics and the displayed conversion as well as the primary fit.
+            extra = aldex ? (f.diff_btw, f.diff_win, f.rab_all, f.wi_pvalue, f.wi_qvalue) :
+                            (f.se, f.statistic, f.effect / log(2))
+            all(isfinite, (f.effect, f.pvalue, f.qvalue, extra...)) ||
+                return NoTaxonFitted("$(config.method) returned non-finite statistics for " *
+                                     "$(taxa[j]); no result produced")
+            merge!(rows[j], Dict{String,Any}(
+                "status" => "ok", "note" => "",
+                "estimate" => aldex ? f.diff_btw : f.effect,
+                "log2_fold_change" => aldex ? nothing : f.effect / log(2),
+                "standard_error" => aldex ? nothing : f.se,
+                "statistic" => aldex ? nothing : f.statistic,
+                "pvalue" => f.pvalue, "padj" => f.qvalue))
+            if aldex
+                merge!(rows[j], Dict("aldex_effect" => f.effect,
+                    "aldex_diff_within" => f.diff_win, "aldex_abundance" => f.rab_all,
+                    "wilcoxon_pvalue" => f.wi_pvalue, "wilcoxon_padj" => f.wi_qvalue))
+            end
+        end
+        # ALDEx2 averages BH within each posterior instance. Applying BH again
+        # to its expected p-values would silently implement a different method.
+        method_text = config.method == "aldex2" ?
+            "Native ALDEx2 with $(config.mc_samples) Dirichlet instances (prior 0.5); " *
+            "consistent-sign expected Welch p-values and expected within-instance BH; " *
+            "effect shown as a log2 CLR difference, not a fold change" :
+            "Native ANCOM-BC original two-group model; sampling-bias correction, " *
+            "conservative Wald standard errors and BH over tested taxa; " *
+            "structural-zero decisions are reported separately. " * ANCOMBC_WARNING
+        effect = config.method == "aldex2" ?
+            Dict("key" => "estimate", "label" => "CLR difference (log2)") :
+            Dict("key" => "log2_fold_change", "label" => "Bias-corrected log2 fold change")
+        size_factor_rows = Dict{String,Any}[]
+        config_echo = Dict{String,Any}("method" => config.method,
+            "min_prevalence" => config.min_prevalence)
+        if config.method == "aldex2"
+            merge!(config_echo, Dict("mc_samples" => config.mc_samples, "seed" => config.seed))
+        end
+        # Identify the package that actually produced the numbers.
+        diagnostics["native_method"] = Dict("package" => "CompositionalDA",
+            "version" => string(native.provenance.package_version),
+            "parameters" => Dict(string(k) => v for (k, v) in native.provenance.parameters))
+        if config.method == "ancombc"
+            config_echo["experimental_ancombc"] = config.experimental_ancombc
+            diagnostics["warnings"] = [ANCOMBC_WARNING]
+        end
+        diagnostics["n_structural_zero"] = count(r -> r["status"] == "structural_zero", rows)
+    elseif config.method == "nb_glm"
         factors = size_factors(counts, samples, config.offset)
         tested = findall(>=(config.min_prevalence), prevalence)
         if config.dispersion == "glmGamPoi"
@@ -927,13 +1090,20 @@ function differential_abundance(counts::AbstractMatrix{<:Real},
     end
 
     family = findall(r -> r["status"] in ("ok", "boundary") && !isnothing(r["pvalue"]), rows)
-    if isempty(family)
+    # A structural-zero decision is a result in its own right: a taxon present in
+    # one condition and absent from the other has been decided, without a
+    # p-value. A comparison that gives only such decisions (every retained taxon
+    # belongs to one condition alone, say) is reported with them and an empty
+    # family, not refused for having nothing to test.
+    if isempty(family) && !any(r -> r["status"] == "structural_zero", rows)
         notes = unique(r["note"] for r in rows)
-        error("no taxon could be fitted: " * join(first(notes, 5), " | "))
+        return NoTaxonFitted("no taxon could be fitted: " * join(first(notes, 5), " | "))
     end
-    padj = bh_adjust([rows[j]["pvalue"] for j in family])
-    for (k, j) in enumerate(family)
-        rows[j]["padj"] = padj[k]
+    if !native_adjustment
+        padj = bh_adjust([rows[j]["pvalue"] for j in family])
+        for (k, j) in enumerate(family)
+            rows[j]["padj"] = padj[k]
+        end
     end
 
     sort!(rows; by = r -> (isnothing(r["padj"]) ? 2.0 : r["padj"],
@@ -970,17 +1140,21 @@ function volcano_chart(result::AbstractDict; alpha::Real=0.05)
     ref = result["groups"]["reference"]
     con = result["groups"]["contrast"]
     effect = get(result, "effect", Dict("key" => "log2_fold_change", "label" => "log2 fold change"))
+    method = get(get(result, "config", Dict()), "method", "")
+    adjusted = method == "aldex2" ? "Expected BH" : "padj"
+    title = method == "ancombc" ? "Experimental ANCOM-BC" :
+            method == "aldex2" ? "ALDEx2" : "Differential abundance"
     fitted = filter(r -> !isnothing(r["padj"]), result["rows"])
     colours = _palette_hex(2)
     traces = Any[]
-    for (sig, name, colour) in ((false, "padj ≥ $alpha", colours[2]),
-                                (true,  "padj < $alpha", colours[1]))
+    for (sig, name, colour) in ((false, "$adjusted ≥ $alpha", colours[2]),
+                                (true,  "$adjusted < $alpha", colours[1]))
         sel = filter(r -> (r["padj"] < alpha) == sig, fitted)
         isempty(sel) && continue
         # A p-value that underflowed to 0 is drawn at the smallest positive
         # double and says so in its hover text.
         y = [-log10(max(r["pvalue"], floatmin(Float64))) for r in sel]
-        text = [string(r["taxon"], "<br>padj = ", round(r["padj"]; sigdigits=3),
+        text = [string(r["taxon"], "<br>$adjusted = ", round(r["padj"]; sigdigits=3),
                        r["pvalue"] == 0 ? "<br>p underflowed to 0" : "") for r in sel]
         push!(traces, Dict{String,Any}(
             "type" => "scatter", "mode" => "markers", "name" => name,
@@ -989,11 +1163,21 @@ function volcano_chart(result::AbstractDict; alpha::Real=0.05)
             "marker" => Dict("color" => colour, "size" => 8),
         ))
     end
+    source = join([result[k] for k in ("rank", "table") if haskey(result, k)], " · ")
+    caption = "$title: $con vs $ref" * (isempty(source) ? "" : " · $source")
+    if method == "ancombc"
+        caption *= " <br><sup>FDR control is unverified. In the 4 vs 16 null pilot at q ≤ 0.05, " *
+                   "19 of 29 fits reported discoveries, with 3 refusals.</sup>"
+    end
     layout = Dict{String,Any}(
-        "title" => Dict("text" => "Differential abundance: $con vs $ref"),
+        "title" => Dict("text" => caption),
         "xaxis" => Dict("title" => "$(effect["label"]) ($con vs $ref)", "zeroline" => true),
-        "yaxis" => Dict("title" => "-log10 p"),
+        "yaxis" => Dict("title" => (method == "aldex2" ? "-log10 expected Welch p" : "-log10 p")),
     )
+    if method == "ancombc"
+        # The report exports just the Plotly figure, without the panel text.
+        layout["margin"] = Dict("l" => 80, "r" => 30, "t" => 96, "b" => 65)
+    end
     Dict("data" => traces, "layout" => layout)
 end
 

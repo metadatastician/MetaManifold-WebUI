@@ -155,7 +155,10 @@ export const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'analysis.alpha.rarefaction_iterations': 'rarefy draws averaged for each alpha diversity value.',
   'analysis.beta.normalisation':  'Preparation before the Bray-Curtis dissimilarity used by NMDS and PERMANOVA: hellinger (square root of relative abundances), none, rarefy or srs.',
   'analysis.beta.depth':          'Reads per sample for rarefy or srs; 0 uses the smallest non-empty sample.',
-  'analysis.differential.method': 'Model fitted to each taxon: nb_glm (negative-binomial GLM on read counts; effect is a log2 fold change) or clr_welch (Welch\'s t-test on centred log-ratios over the taxa passing min_prevalence, after zCompositions::cmultRepl zero replacement; effect is a CLR difference, not a fold change).',
+  'analysis.differential.method': 'Two-group method: nb_glm (negative-binomial GLM), clr_welch (Welch test after zero replacement), aldex2 (Dirichlet posterior log2 CLR tests), or ancombc (bias-corrected log abundance). Taxa below min_prevalence are filtered before fitting.',
+  'analysis.differential.mc_samples': 'aldex2 only: Dirichlet posterior instances, from 2 to 4096. More instances reduce Monte Carlo variability.',
+  'analysis.differential.seed': 'aldex2 only: reproducible nonnegative random seed.',
+  'analysis.differential.experimental_ancombc': 'Explicit opt-in to experimental ANCOM-BC. A 4/16-sample complete-null pilot made discoveries in 19/29 successful fits (3 further refusals); R agreement does not establish FDR calibration.',
   'analysis.differential.offset': 'Library-size offset in each negative-binomial model: tss (total reads per sample) or rle (median-of-ratios over taxa present in every sample; refused when there are none). Used by nb_glm only.',
   'analysis.differential.dispersion': 'nb_glm only: glm_nb fits MASS::glm.nb per taxon with its own maximum-likelihood theta; glmGamPoi fits one glmGamPoi::glm_gp across taxa with overdispersion shrinkage and reports glmGamPoi::test_de’s quasi-likelihood F-test with its log2 fold changes.',
   'analysis.differential.min_prevalence': 'Fraction of samples, 0 to 1, in which a taxon must have reads to be tested; taxa below it are listed as filtered.',
@@ -199,7 +202,7 @@ export const CONFIG_DESCRIPTIONS: Record<string, string> = {
 
 export type ConfigType =
   | { kind: 'boolean' }
-  | { kind: 'int'; nullable?: boolean }
+  | { kind: 'int'; min?: number; max?: number; nullable?: boolean }
   | { kind: 'float'; nullable?: boolean; min?: number; max?: number; step?: number }
   | { kind: 'enum'; options: string[] }
   | { kind: 'multiselect'; optionsFrom: string }
@@ -259,7 +262,10 @@ export const CONFIG_TYPES: Record<string, ConfigType> = {
   'analysis.alpha.rarefaction_iterations': { kind: 'int' },
   'analysis.beta.normalisation':  { kind: 'enum', options: ['hellinger', 'none', 'rarefy', 'srs'] },
   'analysis.beta.depth':          { kind: 'int' },
-  'analysis.differential.method': { kind: 'enum', options: ['nb_glm', 'clr_welch'] },
+  'analysis.differential.method': { kind: 'enum', options: ['nb_glm', 'clr_welch', 'aldex2', 'ancombc'] },
+  'analysis.differential.mc_samples': { kind: 'int', min: 2, max: 4096 },
+  'analysis.differential.seed': { kind: 'int', min: 0, max: 2147483647 },
+  'analysis.differential.experimental_ancombc': { kind: 'boolean' },
   'analysis.differential.offset': { kind: 'enum', options: ['tss', 'rle'] },
   'analysis.differential.dispersion': { kind: 'enum', options: ['glm_nb', 'glmGamPoi'] },
   'analysis.differential.min_prevalence': { kind: 'float', min: 0, max: 1, step: 0.05 },
@@ -414,7 +420,10 @@ export function StageConfig({ configMap, prefixes, labels, study, run, group, on
   // Group entries by section prefix for nice headers
   const sections: { label: string | null; entries: { dottedKey: string; leafKey: string; value: unknown; source: ConfigSource }[] }[] = []
 
+  const studyOnly = (sourceLevel === 'group' || (sourceLevel ?? 'run') === 'run')
+    && prefixes.includes('analysis.differential.')
   for (const prefix of prefixes) {
+    if (studyOnly && prefix === 'analysis.differential.') continue
     const isSectionPrefix = prefix.endsWith('.')
     const sectionEntries = Object.entries(configMap)
       .filter(([k]) => !HIDDEN_CONFIG_KEYS.has(k) && (isSectionPrefix ? k.startsWith(prefix) : k === prefix))
@@ -434,10 +443,11 @@ export function StageConfig({ configMap, prefixes, labels, study, run, group, on
     }
   }
 
-  if (sections.length === 0) return null
+  if (sections.length === 0 && !studyOnly) return null
 
   return (
     <div className={styles.configPanel}>
+      {studyOnly && <p role="note">Differential abundance uses the study settings. Edit them in the study’s Config tab.</p>}
       {sections.map(section => (
         <div key={section.label ?? section.entries.map(e => e.dottedKey).join('|')}>
           {section.label && (
@@ -662,8 +672,8 @@ function StageConfigField({ dottedKey, leafKey, value, source, study, run, group
             style={{ width: 100, fontFamily: 'monospace', fontSize: '.78rem', padding: '2px 6px', border: '1px solid var(--color-border)', borderRadius: 3 }}
             value={draft}
             step={typeHint.kind === 'float' ? (typeHint.step ?? 0.01) : 1}
-            min={typeHint.kind === 'float' ? typeHint.min : undefined}
-            max={typeHint.kind === 'float' ? typeHint.max : undefined}
+            min={typeHint.min}
+            max={typeHint.max}
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
             autoFocus disabled={saving}

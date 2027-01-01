@@ -450,18 +450,34 @@ analysis:
     normalisation: hellinger     # hellinger | none | rarefy | srs
     depth: 0                     # rarefy/srs reads per sample; 0 = smallest non-empty sample
   differential:                  # differential abundance between two conditions
-    method: nb_glm               # nb_glm | clr_welch
+    method: nb_glm               # nb_glm | clr_welch | aldex2 | ancombc
+    mc_samples: 128              # aldex2 posterior draws, 2 to 4096
+    seed: 1                      # aldex2 integer seed, 0 to 2147483647
+    experimental_ancombc: false  # requires explicit consent
     offset: tss                  # nb_glm only: tss | rle
     dispersion: glm_nb           # nb_glm only: glm_nb | glmGamPoi
     min_prevalence: 0.0          # fraction of samples (0 to 1) a taxon needs reads in to be tested
     replacement_delta: 0.65      # clr_welch only: cmultRepl's frac, between 0 and 1
 ```
 
-Differential abundance compares two conditions on the raw read counts, one taxon at a time, with Benjamini-Hochberg adjusted p-values.
+Differential abundance compares two conditions using raw read counts. The first
+condition is the reference. These settings come from the study configuration,
+including when the two conditions are pooled subgroups. See the
+[web interface guide](web-interface.md#differential-abundance) for the
+installation requirements and the pending registration of CompositionalDA.
+
+- `method: aldex2` reports a base-2 centred log-ratio difference. It applies
+  Benjamini–Hochberg adjustment within each posterior draw before averaging.
+  Save the seed and number of draws to reproduce a comparison.
+- `method: ancombc` requires `experimental_ancombc: true`. In a pilot with
+  no true differences and groups of 4 and 16 samples, 19 of 29 successful
+  fits reported discoveries at q ≤ 0.05. Three more fits refused to return
+  results. False-discovery control remains uncertain. Structural-zero rows
+  name the condition where the taxon was absent and carry no numerical test.
 
 - `method: nb_glm` fits a negative-binomial GLM to each taxon's counts, with library size as a log offset, and reports a log2 fold change. `method: clr_welch` replaces zeros with `zCompositions::cmultRepl`, takes centred log-ratios over the taxa that pass `min_prevalence`, and runs Welch's t-test; its effect is a difference in CLR units, not a fold change.
 - `offset` sets the library size for `nb_glm`: `tss` is each sample's total reads, `rle` the median of ratios over the taxa present in every sample. `rle` is refused when no taxon is present in every sample.
-- `dispersion: glm_nb` fits `MASS::glm.nb` per taxon and Wald-tests the group coefficient. `glmGamPoi` fits all taxa that pass `min_prevalence` together, shrinking each taxon's overdispersion towards the trend across taxa, and reports a quasi-likelihood F-test; it needs the pinned glmGamPoi R package and is refused with `clr_welch`.
+- `dispersion: glm_nb` fits `MASS::glm.nb` per taxon and Wald-tests the group coefficient. `glmGamPoi` fits all taxa that pass `min_prevalence` together, shrinking each taxon's overdispersion towards the trend across taxa, and reports a quasi-likelihood F-test. It needs the pinned glmGamPoi R package. Use `glmGamPoi` only with `nb_glm`.
 - Taxa below `min_prevalence` are listed as filtered, without a p-value. For `clr_welch` the filter comes before zero replacement, and a taxon seen in fewer than 2 samples is refused.
 - `replacement_delta` is the fraction of a taxon's smallest observed proportion that an imputed proportion is lowered to when it would exceed it. A replaced zero is not a measurement.
 

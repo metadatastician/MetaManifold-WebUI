@@ -27,6 +27,17 @@ describe('sharedRanks', () => {
     expect(await sharedRanks(runs, async r => r.run === 'A' ? ['Genus'] : ['Species'])).toEqual([])
   })
 
+  test('checks both subgroups when filtering removes samples from only one', async () => {
+    const seen: string[] = []
+    const check = sharedRanks(runs.slice(0, 2), async r => {
+      seen.push(r.prefix!)
+      if (r.prefix === 'y') throw Error('No samples for y in merged_nc')
+      return ['Genus']
+    }, 'condition')
+    await expect(check).rejects.toThrow('No samples for y in merged_nc')
+    expect(seen).toEqual(['x', 'y'])
+  })
+
   test('a failed request rejects instead of reading as no shared rank', async () => {
     const failing = sharedRanks(runs, async r => {
       if (r.run === 'B') throw new Error('HTTP 500: R error')

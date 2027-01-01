@@ -237,10 +237,11 @@ export const api = {
                      post<unknown>(`/api/v1/studies/${study}/runs/${run}/analysis/chart${gq(group)}`, body),
     readFunnel:    (study: string, run: string, group?: string | null) =>
                      get<ReadFunnelData>(`/api/v1/studies/${study}/runs/${run}/analysis/read-funnel${gq(group)}`),
-    ranks:         (study: string, run: string, opts?: { table?: string; group?: string | null; source?: AnnotationSource }) => {
+    ranks:         (study: string, run: string, opts?: { table?: string; group?: string | null; source?: AnnotationSource; prefix?: string | null }) => {
                      const query = new URLSearchParams()
                      if (opts?.group) query.set('group', opts.group)
                      if (opts?.table) query.set('table', opts.table)
+                     if (opts?.prefix) query.set('prefix', opts.prefix)
                      if (opts?.source) query.set('source', opts.source)
                      const qs = query.size ? `?${query.toString()}` : ''
                      return get<string[]>(`/api/v1/studies/${study}/runs/${run}/analysis/ranks${qs}`)

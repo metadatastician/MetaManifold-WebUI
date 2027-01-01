@@ -3,7 +3,34 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { DifferentialResult } from '../api/types'
-import { configLine, csvField, differentialCsv, effectValue, formatStat } from './differentialTable'
+import { configLine, csvField, differentialChoice, differentialCsv, differentialTitle,
+  effectValue, formatStat, hasVolcanoData, studyDifferential } from './differentialTable'
+
+describe('experimental method selection', () => {
+  const study = studyDifferential({
+    'analysis.differential.method': { source: 'study', value: ' ANCOMBC ' },
+    'analysis.differential.experimental_ancombc': { source: 'study', value: true },
+  })
+  test('discloses study opt-in and lets the server recheck it', () => {
+    expect(differentialChoice(null, '', false).ready).toBe(false)
+    expect(differentialChoice(study, '', false)).toEqual({
+      experimental: true, inherited: true, ready: true, options: {},
+    })
+    expect(differentialChoice(study, 'ancombc', false).ready).toBe(false)
+    expect(differentialChoice(study, 'ancombc', true).options)
+      .toEqual({ method: 'ancombc', experimental_ancombc: true })
+  })
+  test('never opts in from a string, a stale selection or an unrelated method', () => {
+    const wrongType = studyDifferential({
+      'analysis.differential.method': { source: 'study', value: 'ancombc' },
+      'analysis.differential.experimental_ancombc': { source: 'study', value: 'true' },
+    })
+    expect(differentialChoice(wrongType, '', false).ready).toBe(false)
+    expect(differentialChoice(study, 'aldex2', true).options.experimental_ancombc).toBe(false)
+    expect(differentialChoice(studyDifferential({}), '', true).options.experimental_ancombc).toBe(false)
+    expect(() => studyDifferential({ 'analysis.differential.method': { source: 'study', value: [] } })).toThrow()
+  })
+})
 
 const result: DifferentialResult = {
   status: 'partial',
@@ -52,6 +79,59 @@ describe('formatStat', () => {
     expect(formatStat(0)).toBe('0')
     expect(formatStat(0.04321)).toBe('0.0432')
     expect(formatStat(2.9e-8)).toBe('2.90e-8')
+  })
+})
+
+describe('native compositional results', () => {
+  test('filtered structural-only results keep provenance and one warning without a blank plot', () => {
+    const warning = 'Experimental ANCOM-BC. Discoveries in 19 of 29 successful fits.'
+    const native: DifferentialResult = {
+      ...result, method: 'ANCOM-BC', table: 'merged_nc',
+      config: { method: 'ancombc', experimental_ancombc: true, min_prevalence: 0 },
+      diagnostics: {
+        ...result.diagnostics, n_taxa: 1, n_structural_zero: 1, n_tested: 0, n_failed: 0,
+        native_method: { package: 'CompositionalDA', version: '0.1.0', parameters: {} },
+        warnings: [warning],
+      },
+      rows: [{ ...result.rows[1], taxon: 'only_in_A', status: 'structural_zero',
+        note: 'structural absence in contrast "run_B"' }],
+    }
+    expect(hasVolcanoData(native)).toBe(false)
+    expect(differentialTitle(native)).toBe('Experimental ANCOM-BC · run_B vs run_A · Genus · merged_nc')
+    expect(hasVolcanoData(result)).toBe(true)
+    for (const method of ['ANCOM-BC', 'ANCOM-BC. ' + warning]) {
+      const csv = differentialCsv({ ...native, method })
+      expect(csv).toContain('table merged_nc')
+      expect(csv).toContain('# CompositionalDA 0.1.0\r\n')
+      expect(csv.split(warning)).toHaveLength(2)
+      expect(csv).toContain('only_in_A,structural_zero,,,,,,,,0.5,"structural absence in contrast ""run_B"""')
+    }
+  })
+  test('ALDEx2 export records posterior settings and expected BH', () => {
+    const native: DifferentialResult = {
+      ...result, config: { method: 'aldex2', min_prevalence: 0.1, mc_samples: 128, seed: 17 },
+      effect: { key: 'estimate', label: 'log2 CLR difference' },
+      rows: [{ ...result.rows[0], aldex_effect: 2.5, aldex_diff_within: 0.2,
+        aldex_abundance: -1.1, wilcoxon_pvalue: 0.01, wilcoxon_padj: 0.02 }],
+    }
+    expect(configLine(native)).toContain('mc_samples 128, seed 17')
+    expect(configLine(native)).toContain('expected BH across posterior instances')
+    expect(configLine(native)).not.toContain('nb_glm')
+    expect(differentialCsv(native)).toContain('method aldex2')
+    expect(differentialCsv(native)).toContain('aldex_effect,aldex_diff_within,aldex_abundance,wilcoxon_pvalue,wilcoxon_padj')
+    expect(differentialCsv(native)).toContain(',2.5,0.2,-1.1,0.01,0.02\r\n')
+  })
+  test('ANCOM-BC export preserves structural decisions without invented numbers', () => {
+    const native: DifferentialResult = {
+      ...result, config: { method: 'ancombc', min_prevalence: 0.1 },
+      rows: [{ ...result.rows[1], taxon: 'structural', status: 'structural_zero',
+        note: 'structural absence in reference "run_A"; presence/absence decision, no numerical p-value' }],
+    }
+    expect(configLine(native)).toContain('natural-log abundance difference')
+    expect(configLine(native)).toContain('experimental opt-in not recorded')
+    expect(configLine({ ...native, config: { ...native.config, experimental_ancombc: true } })).toContain('experimental_ancombc true')
+    expect(differentialCsv(native)).toContain('FDR calibration is not established')
+    expect(differentialCsv(native)).toContain('structural,structural_zero,,,,,,,,0.5,"structural absence in reference ""run_A""; presence/absence decision, no numerical p-value"')
   })
 })
 
