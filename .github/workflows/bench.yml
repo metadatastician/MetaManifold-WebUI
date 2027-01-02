@@ -25,6 +25,10 @@ jobs:
     timeout-minutes: 30
     env:
       WORKLOAD: "bench/validated_statistics.jl"
+      # The workload loads MetaManifold, which loads RCall at module load.
+      # Keep the repository .Rprofile/renv autoloader out of that embedded R,
+      # as the CI test job does; CI uses the system R installed below.
+      RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -33,8 +37,25 @@ jobs:
         with:
           version: "1"
       - uses: julia-actions/cache@v3.5.0
+      # RCall's build step and module init require an R installation even
+      # though this workload runs no R code. Without it, a cache miss leaves
+      # RCall unbuilt (it falls back to a Conda environment that is not
+      # present) and "Run workload" fails loading MetaManifold. Install the
+      # pinned core runtime first, exactly as the CI standards job does: the
+      # version comes from the committed pin file, not whatever apt calls
+      # current.
+      - name: Install the pinned R runtime
+        timeout-minutes: 10
+        run: |
+          R_APT_VERSION="$(yq -r '.runtimes.r.apt_version' config/defaults/tool_versions.yml)"
+          R_APT_VERSION="$R_APT_VERSION" bash scripts/ci/install-r-runtime.sh core
       - name: Instantiate
         run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      # The Julia cache can restore an RCall built against a different (or
+      # missing) R, so rebuild it against the R installed above before the
+      # workload loads MetaManifold.
+      - name: Rebuild RCall against installed R
+        run: julia --project=. -e 'import Pkg; Pkg.build("RCall")'
       - name: Run workload
         run: bash scripts/run-bench.sh bench-current.json
       - name: Check against baseline (PRs)
